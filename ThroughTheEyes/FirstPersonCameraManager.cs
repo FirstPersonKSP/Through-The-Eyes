@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Reflection;
+using KSP.UI.Screens.Flight;
 using UnityEngine;
 using UnityEngine.EventSystems;
 
@@ -17,10 +18,29 @@ namespace FirstPerson
 		private bool showSightAngle;
 		private const float MAX_LATITUDE = 45.0F; // Don't allow further motion than these (degrees)
 		private const float MAX_AZIMUTH = 60.0F;
+		private const float MAX_PITCH_DOWN = 45.0F; // The angle of the bottom of the visor, below that there's only the inside of the helmet
 		private FPGUI fpgui;
 
-		private Vector3 eyeOffset = Vector3.forward * -0.1F; // move the eye slightly backwards so that we don't have as many near-plane issues
-		private Vector3 headLocation = Vector3.up * .31f; // Where the centre of the head is
+		// The bones in the centre of the eyeballs, which all stock kerbals have
+		private const string LEFT_EYE_BONE = "jntDrv_l_eye01";
+		private const string RIGHT_EYE_BONE = "jntDrv_r_eye01";
+		private Vector3 defaultEyePosition = new Vector3(0f, .31f, .06f); // Only used when a kerbal doesn't have those bones
+
+		private float headSmoothing; // Dampens the movement of the head, 0 follows it exactly
+		private Transform eyeTransform;
+		private Transform leftEye;
+		private Transform rightEye;
+
+		// KSP doesn't draw anything closer than 0.21 to the flight camera, but the eyes can get closer to a part than that.
+		// This is the distance that KSP itself uses in IVA. It makes the shadows on the terrain flicker, so it's only used
+		// when something is that close. The far plane has to stay the same, since Scatterer and EVE need it.
+		private const float NEAR_CLIP = 0.1f;
+		private const float NEAR_CLIP_MARGIN = 0.03f;
+		private const float MAX_TREMBLE = 5f; // Degrees. Walking and running tilt the kerbal by less than 3.
+		private float savedNearClip = 0f; // The value of KSP, 0 when not in first person
+		private Collider[] nearColliders = new Collider[64];
+
+		private KerbalEVA hiddenPortraitEVA = null;
 
 		public delegate void delEvtEVA(KerbalEVA eva);
 		public event delEvtEVA OnEnterFirstPerson;
@@ -34,6 +54,7 @@ namespace FirstPerson
 		public static FirstPersonCameraManager initialize(bool showSightAngle = true) {
 			FirstPersonCameraManager instance = new FirstPersonCameraManager();
 			instance.showSightAngle = showSightAngle;
+			instance.headSmoothing = ConfigUtil.HeadSmoothing();
 
 			return instance;
 		}
@@ -77,7 +98,6 @@ namespace FirstPerson
 			if (result != null) return result;
 
 			result = new GameObject("eyeTransform").transform;
-			result.localPosition = getFPCameraPosition(eva);
 			result.localRotation = Quaternion.identity;
 			result.SetParent(eva.transform, false);
 
@@ -91,7 +111,10 @@ namespace FirstPerson
 
 			enableRenderers(eva.transform, false);
 
-			Transform eyeTransform = GetOrCreateEyeTransform(eva);
+			leftEye = Part.FindHeirarchyTransform(eva.transform, LEFT_EYE_BONE);
+			rightEye = Part.FindHeirarchyTransform(eva.transform, RIGHT_EYE_BONE);
+			eyeTransform = GetOrCreateEyeTransform(eva);
+			eyeTransform.localPosition = getFPCameraPosition(eva);
 
 			flightCam.EnableCamera();
 			flightCam.DeactivateUpdate();
@@ -100,7 +123,7 @@ namespace FirstPerson
 			internalCam.SetTransform(eyeTransform, true);
 			internalCam.EnableCamera();
 			internalCam.maxRot = MAX_LATITUDE;
-			internalCam.maxPitch = MAX_AZIMUTH;
+			internalCam.maxPitch = MAX_PITCH_DOWN;
 			internalCam.minPitch = -MAX_AZIMUTH;
 			internalCam.minZoom = 1.0f;
 			internalCam.enabled = false;
@@ -160,6 +183,11 @@ namespace FirstPerson
 			internalCam.minPitch = -30f;
 			internalCam.minZoom = 2.0f;
 			internalCam.enabled = true;
+
+			if (savedNearClip > 0f) {
+				flightCam.mainCamera.nearClipPlane = savedNearClip;
+				savedNearClip = 0f;
+			}
 
 			flightCam.ActivateUpdate();
 			flightCam.transform.SetParent(flightCam.GetPivot());
@@ -238,22 +266,116 @@ namespace FirstPerson
 			}
 		}
 		
+		// Animations move the head after Update, so this has to run in LateUpdate.
+		public void lateUpdate() {
+			updatePortrait();
+
+			if (!isFirstPerson || currentfpeva == null || eyeTransform == null)
+				return;
+
+			Vector3 target = getFPCameraPosition(currentfpeva);
+			float fraction = headSmoothing > 0f ? 1f - Mathf.Exp(-headSmoothing * Time.deltaTime) : 1f;
+			eyeTransform.localPosition = Vector3.Lerp(eyeTransform.localPosition, target, fraction);
+
+			steadyFlightCamera();
+			updateNearClip();
+		}
+
+		// The contact with the ground tilts the kerbal a little and KSP puts it upright again, many times per second.
+		// That's too small to see from outside, but it makes the whole view tremble in first person after stopping.
+		// The internal camera has to keep following the kerbal, or the helmet would tremble instead.
+		private void steadyFlightCamera() {
+			Vessel vessel = currentfpeva.vessel;
+			if (vessel == null || !vessel.isEVA || !vessel.Landed || currentfpeva.fUp == Vector3.zero)
+				return;
+
+			// Fade out for larger angles, since those are real movements.
+			// Quaternion.FromToRotation can't be used here, since it ignores angles below 0.08 degrees.
+			Vector3 up = currentfpeva.transform.up;
+			Vector3 axis = Vector3.Cross(up, currentfpeva.fUp);
+			float angle = Mathf.Atan2(axis.magnitude, Vector3.Dot(up, currentfpeva.fUp)) * Mathf.Rad2Deg;
+			angle *= Mathf.InverseLerp(MAX_TREMBLE * 2f, MAX_TREMBLE, angle);
+			if (angle <= 0f)
+				return;
+
+			// update() sets the rotation again every frame, so this doesn't add up.
+			Transform cam = FlightCamera.fetch.transform;
+			cam.rotation = Quaternion.AngleAxis(angle, axis) * cam.rotation;
+		}
+
+		private void updateNearClip() {
+			// KSP sets this back whenever the camera mode changes, such as when leaving the map.
+			Camera cam = FlightCamera.fetch.mainCamera;
+			if (cam.nearClipPlane > NEAR_CLIP)
+				savedNearClip = cam.nearClipPlane;
+			if (savedNearClip <= 0f)
+				return;
+
+			// The corners of the near plane are the furthest away from the camera.
+			float tan = Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad);
+			float distance = savedNearClip * Mathf.Sqrt(1f + tan * tan * (1f + cam.aspect * cam.aspect)) + NEAR_CLIP_MARGIN;
+			if (cam.nearClipPlane <= NEAR_CLIP)
+				distance += NEAR_CLIP_MARGIN; // Don't switch back and forth at the edge
+
+			cam.nearClipPlane = isSomethingWithin(distance) ? NEAR_CLIP : savedNearClip;
+		}
+
+		// Whether a part, building, another kerbal or the terrain is within this distance of the eyes.
+		private bool isSomethingWithin(float distance) {
+			const int LAYERS = 1 << 15 | 1 << 17 | 1 << 19; // Scenery, EVA and physical objects
+			int count = Physics.OverlapSphereNonAlloc(eyeTransform.position, distance, nearColliders,
+				LayerUtil.DefaultEquivalent | LAYERS, QueryTriggerInteraction.Ignore);
+			for (int i = 0; i < count; i++) {
+				if (!nearColliders[i].transform.IsChildOf(currentfpeva.transform))
+					return true;
+			}
+			return false;
+		}
+
 		public void viewToNeutral() {
 			InternalCamera.Instance.ManualReset(true);
 		}
-		
+
+		// The position of the eyes relative to the kerbal, following the animations of the head.
 		private Vector3 getFPCameraPosition(KerbalEVA eva) {
-			Vector3 ret = headLocation + eyeOffset;
-			if ((eva != null) && (eva.part != null)) {
-				List<ProtoCrewMember> c = eva.part.protoModuleCrew;
-				if (c != null && c.Count > 0) {
-					if (c [0].gender == ProtoCrewMember.Gender.Female) {
-						ret += new Vector3 (0, GameSettings.FEMALE_EYE_OFFSET_Y, 0);
-						//Female
-					}
+			if (leftEye == null || rightEye == null)
+				return defaultEyePosition;
+
+			return eva.transform.InverseTransformPoint((leftEye.position + rightEye.position) * 0.5f);
+		}
+
+		// Hides the portrait of a kerbal on EVA in first person, and stops rendering it.
+		// In a command chair the portraits stay, since those can also be of the rest of the crew.
+		private void updatePortrait() {
+			bool hide = isFirstPerson && currentfpeva != null && currentfpeva.vessel != null && currentfpeva.vessel.isEVA;
+
+			if (hide) {
+				// KSP can start this again at any time, so keep it stopped.
+				currentfpeva.SetVisibleInPortrait(false);
+				if (hiddenPortraitEVA != currentfpeva) {
+					hiddenPortraitEVA = currentfpeva;
+					showPortraitGallery(false);
 				}
 			}
-			return ret;
+			else if (!ReferenceEquals(hiddenPortraitEVA, null)) {
+				// The kerbal may be destroyed by now, but the gallery still has to come back for the next vessel.
+				if (hiddenPortraitEVA != null && hiddenPortraitEVA.vessel == FlightGlobals.ActiveVessel
+				    && GameSettings.EVA_SHOW_PORTRAIT && KerbalPortraitGallery.GalleryCapacity > 0) {
+					hiddenPortraitEVA.SetVisibleInPortrait(true);
+				}
+				hiddenPortraitEVA = null;
+				showPortraitGallery(true);
+			}
+		}
+
+		private void showPortraitGallery(bool show) {
+			if (KerbalPortraitGallery.Instance == null)
+				return;
+
+			CanvasGroup group = KerbalPortraitGallery.Instance.gameObject.AddOrGetComponent<CanvasGroup>();
+			group.alpha = show ? 1f : 0f;
+			group.interactable = show;
+			group.blocksRaycasts = show;
 		}
 	}
 }

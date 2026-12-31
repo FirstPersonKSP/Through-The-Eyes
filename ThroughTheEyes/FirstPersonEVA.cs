@@ -179,6 +179,8 @@ namespace FirstPerson
 
 		void LateUpdate()
 		{
+			fpCameraManager.lateUpdate();
+
 			if (OnLateUpdate != null)
 				OnLateUpdate (this, null);
 		}

@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Text;
 using UnityEngine;
 
@@ -59,6 +60,28 @@ namespace FirstPerson
                 SaveConfigFile();
                 Debug.Log("No reviewDataKey value found. Adding one");
             }
+            if (!cfg.HasValue("headSmoothing"))
+            {
+                cfg.AddValue("headSmoothing", defaultHeadSmoothing.ToString(CultureInfo.InvariantCulture));
+                SaveConfigFile();
+                Debug.Log("No headSmoothing value found. Adding one");
+            }
+        }
+
+        const float defaultHeadSmoothing = 12f;
+
+        // How quickly the camera follows the kerbal's head. Lower is smoother, 0 follows it exactly.
+        public static float HeadSmoothing()
+        {
+            checkConfig();
+
+            float value;
+            if (!float.TryParse(cfg.GetValue("headSmoothing"), NumberStyles.Float, CultureInfo.InvariantCulture, out value))
+            {
+                Debug.Log("Could not read headSmoothing. Using " + defaultHeadSmoothing);
+                return defaultHeadSmoothing;
+            }
+            return value;
         }
 
 		public static KeyCode RecoverKey()
