@@ -15,10 +15,12 @@ namespace FirstPerson
 			if (lineRenderer == null) {
 				lineRenderer = gameObject.AddComponent<LineRenderer>();
 				lineRenderer.material = new Material(Shader.Find("Particles/Additive"));
-				lineRenderer.SetVertexCount(6);
+				lineRenderer.positionCount = 6;
 			}
-			lineRenderer.SetWidth(0.05f, 0.01f);
-			lineRenderer.SetColors(color, Color.white);
+			lineRenderer.startWidth = 0.05f;
+			lineRenderer.endWidth = 0.01f;
+			lineRenderer.startColor = color;
+			lineRenderer.endColor = Color.white;
 			lineRenderer.SetPosition(0, origin);
 			lineRenderer.SetPosition(1, transform.TransformPoint(Vector3.right));
 			lineRenderer.SetPosition(2, origin);
