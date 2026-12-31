@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Reflection;
+using KSP.UI.Screens.Flight;
 using UnityEngine;
 using UnityEngine.EventSystems;
 
@@ -38,6 +39,8 @@ namespace FirstPerson
 		private const float MAX_TREMBLE = 5f; // Degrees. Walking and running tilt the kerbal by less than 3.
 		private float savedNearClip = 0f; // The value of KSP, 0 when not in first person
 		private Collider[] nearColliders = new Collider[64];
+
+		private KerbalEVA hiddenPortraitEVA = null;
 
 		public delegate void delEvtEVA(KerbalEVA eva);
 		public event delEvtEVA OnEnterFirstPerson;
@@ -265,6 +268,8 @@ namespace FirstPerson
 		
 		// Animations move the head after Update, so this has to run in LateUpdate.
 		public void lateUpdate() {
+			updatePortrait();
+
 			if (!isFirstPerson || currentfpeva == null || eyeTransform == null)
 				return;
 
@@ -337,6 +342,40 @@ namespace FirstPerson
 				return defaultEyePosition;
 
 			return eva.transform.InverseTransformPoint((leftEye.position + rightEye.position) * 0.5f);
+		}
+
+		// Hides the portrait of a kerbal on EVA in first person, and stops rendering it.
+		// In a command chair the portraits stay, since those can also be of the rest of the crew.
+		private void updatePortrait() {
+			bool hide = isFirstPerson && currentfpeva != null && currentfpeva.vessel != null && currentfpeva.vessel.isEVA;
+
+			if (hide) {
+				// KSP can start this again at any time, so keep it stopped.
+				currentfpeva.SetVisibleInPortrait(false);
+				if (hiddenPortraitEVA != currentfpeva) {
+					hiddenPortraitEVA = currentfpeva;
+					showPortraitGallery(false);
+				}
+			}
+			else if (!ReferenceEquals(hiddenPortraitEVA, null)) {
+				// The kerbal may be destroyed by now, but the gallery still has to come back for the next vessel.
+				if (hiddenPortraitEVA != null && hiddenPortraitEVA.vessel == FlightGlobals.ActiveVessel
+				    && GameSettings.EVA_SHOW_PORTRAIT && KerbalPortraitGallery.GalleryCapacity > 0) {
+					hiddenPortraitEVA.SetVisibleInPortrait(true);
+				}
+				hiddenPortraitEVA = null;
+				showPortraitGallery(true);
+			}
+		}
+
+		private void showPortraitGallery(bool show) {
+			if (KerbalPortraitGallery.Instance == null)
+				return;
+
+			CanvasGroup group = KerbalPortraitGallery.Instance.gameObject.AddOrGetComponent<CanvasGroup>();
+			group.alpha = show ? 1f : 0f;
+			group.interactable = show;
+			group.blocksRaycasts = show;
 		}
 	}
 }
