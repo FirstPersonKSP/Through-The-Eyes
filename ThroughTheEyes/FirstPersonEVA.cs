@@ -166,6 +166,23 @@ namespace FirstPerson
 			return false;
 		}
 
+		//Construction mode uses the same key (C) for angle snap.
+		static bool isConstructionModeOpen()
+		{
+			EVAConstructionModeController controller = EVAConstructionModeController.Instance;
+			return controller != null && controller.IsOpen && controller.panelMode == EVAConstructionModeController.PanelMode.Construction;
+		}
+
+		//KSP also reacts to the camera key in construction mode, and starts moving its own camera again.
+		//That can't work while the camera is attached to the kerbal, so take the key away as long as both are active.
+		void updateCameraModeKey()
+		{
+			if (fpCameraManager.isFirstPerson && isConstructionModeOpen ())
+				KeyDisabler.instance.disableKey (KeyDisabler.eKeyCommand.CAMERA_MODE, KeyDisabler.eDisableLockSource.FirstPersonEVA);
+			else
+				KeyDisabler.instance.restoreKey (KeyDisabler.eKeyCommand.CAMERA_MODE, KeyDisabler.eDisableLockSource.FirstPersonEVA);
+		}
+
 		void OnDestroy()
         {
 			restoreConstructionKey ();
@@ -187,6 +204,7 @@ namespace FirstPerson
 			FlightCamera flightCam = FlightCamera.fetch;
 
 			updateConstructionKey ();
+			updateCameraModeKey ();
 
 			if (pVessel == null)
 				return;
@@ -214,7 +232,7 @@ namespace FirstPerson
 					fpCameraManager.CheckAndSetFirstPerson(pVessel);
 				} 
                 if (!ThroughTheEyes.CheckControlLocks() && !forceEVA) {
-					if (Input.GetKeyDown(toggleFirstPersonKey)) {
+					if (Input.GetKeyDown(toggleFirstPersonKey) && !isConstructionModeOpen()) {
 						if (!fpCameraManager.isFirstPerson) {
 							fpCameraManager.CheckAndSetFirstPerson(pVessel);
 						} else {

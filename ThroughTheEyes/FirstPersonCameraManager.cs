@@ -233,6 +233,10 @@ namespace FirstPerson
 
 				InternalCamera.Instance.Update();
 
+				// KSP starts this again when it goes back to the flight camera, but it can't work inside the kerbal.
+				if (FlightCamera.fetch.updateActive)
+					FlightCamera.fetch.DeactivateUpdate();
+
 				FlightCamera.fetch.transform.localPosition = Vector3.zero;
 				FlightCamera.fetch.transform.localRotation = InternalCamera.Instance.transform.localRotation;
 			}
