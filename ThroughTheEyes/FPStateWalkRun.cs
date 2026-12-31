@@ -13,12 +13,17 @@ namespace FirstPerson
 		Vector3 walk_start_fwd;
 		//Vector3 target_fwd;
 		float current_turn = 0f;
+
+		//The walking mode from before first person, which ForceArcadeMode overwrites.
+		KerbalEVA saved_mode_eva = null;
+		bool saved_mode = false;
 		//int directionkeypresscount = 0;
 
 		public FPStateWalkRun (FirstPersonEVA pmgr)
 		{
 			imgr = pmgr;
 			imgr.fpCameraManager.OnEnterFirstPerson += new FirstPersonCameraManager.delEvtEVA(evt_OnEnterFirstPerson);
+			imgr.fpCameraManager.OnExitFirstPerson += new FirstPersonCameraManager.delEvtEVA(evt_OnExitFirstPerson);
 			imgr.OnFixedUpdate += new EventHandler(evt_OnFixedUpdate);
 		}
 
@@ -201,10 +206,25 @@ namespace FirstPerson
 				st.Override_OnFixedUpdate = true;
 			}
 
+			//Entering while walking doesn't enter a new state, so forget the turn from the last time here.
 			walk_start_fwd = eva.transform.forward;
+			current_turn = 0f;
+
+			//This also runs when returning from the map, without leaving first person.
+			if (saved_mode_eva != eva) {
+				saved_mode_eva = eva;
+				saved_mode = eva.CharacterFrameModeToggle;
+			}
 			//directionkeypresscount = 0;
 			//h_integral = 0f;
 			//h_previouserror = 0f;
+		}
+
+		void evt_OnExitFirstPerson(KerbalEVA eva)
+		{
+			if (eva != null && saved_mode_eva == eva)
+				eva.CharacterFrameModeToggle = saved_mode;
+			saved_mode_eva = null;
 		}
 
 		bool IsThisEVAIVA(KerbalEVA eva)
@@ -306,7 +326,10 @@ namespace FirstPerson
 
 			ReflectedMembers.eva_tgtUp.SetValue (eva, eva.fUp);
 
-			Vector3 target_fwd = Quaternion.AngleAxis (current_turn, eva.fUp) * walk_start_fwd;
+			//The kerbal can be tilted a little at the moment that walk_start_fwd is stored. It walks upright, so it could
+			//never reach a tilted target, and would keep turning left and right around it.
+			Vector3 start_fwd = Vector3.ProjectOnPlane(walk_start_fwd, eva.fUp).normalized;
+			Vector3 target_fwd = Quaternion.AngleAxis (current_turn, eva.fUp) * start_fwd;
 			ReflectedMembers.eva_tgtFwd.SetValue (eva, target_fwd);
 		}
 
