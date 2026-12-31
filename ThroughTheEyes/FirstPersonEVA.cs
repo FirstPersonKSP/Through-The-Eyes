@@ -31,6 +31,11 @@ namespace FirstPerson
 		private bool needCamReset = false;
 		private bool stopTouchingCamera = false;
 
+		//The keys to open construction mode, while they are taken away from KSP.
+		private KeyCodeExtended savedConstructionPrimary;
+		private KeyCodeExtended savedConstructionSecondary;
+		private bool constructionKeyBlocked = false;
+
 		public FirstPersonEVA() { } 
 		
 		private void onVesselDestroy(Vessel v) {
@@ -107,8 +112,64 @@ namespace FirstPerson
 			GameEvents.onGameSceneLoadRequested.Add(onSceneLoadRequested);
 		}
 
+		//KSP uses the same key (I) to open construction mode as this mod to go down with the jetpack.
+		//Only take it away while the key is held, so that it can't end up in the settings file.
+		void updateConstructionKey()
+		{
+			KeyBinding binding = GameSettings.EVA_CONSTRUCTION_MODE_TOGGLE;
+
+			if (constructionKeyBlocked) {
+				//KSP reacts to releasing the key, so wait until the frame after that.
+				if (!isHeldOrReleased (savedConstructionPrimary) && !isHeldOrReleased (savedConstructionSecondary))
+					restoreConstructionKey ();
+				return;
+			}
+
+			if (!fpCameraManager.isFirstPerson || fpCameraManager.currentfpeva == null || !fpCameraManager.currentfpeva.JetpackDeployed)
+				return;
+			if ((ExtendedInput.GetKey (binding.primary) && isJetpackKey (binding.primary))
+			    || (ExtendedInput.GetKey (binding.secondary) && isJetpackKey (binding.secondary))) {
+				savedConstructionPrimary = binding.primary;
+				savedConstructionSecondary = binding.secondary;
+				binding.primary = new KeyCodeExtended (KeyCode.None);
+				binding.secondary = new KeyCodeExtended (KeyCode.None);
+				constructionKeyBlocked = true;
+			}
+		}
+
+		void restoreConstructionKey()
+		{
+			if (!constructionKeyBlocked)
+				return;
+			GameSettings.EVA_CONSTRUCTION_MODE_TOGGLE.primary = savedConstructionPrimary;
+			GameSettings.EVA_CONSTRUCTION_MODE_TOGGLE.secondary = savedConstructionSecondary;
+			constructionKeyBlocked = false;
+		}
+
+		static bool isHeldOrReleased(KeyCodeExtended key)
+		{
+			return ExtendedInput.GetKey (key) || ExtendedInput.GetKeyUp (key);
+		}
+
+		static bool isJetpackKey(KeyCodeExtended key)
+		{
+			KeyBinding[] bindings = {
+				GameSettings.TRANSLATE_UP, GameSettings.TRANSLATE_DOWN, GameSettings.TRANSLATE_LEFT,
+				GameSettings.TRANSLATE_RIGHT, GameSettings.TRANSLATE_FWD, GameSettings.TRANSLATE_BACK,
+				GameSettings.PITCH_UP, GameSettings.PITCH_DOWN, GameSettings.YAW_LEFT,
+				GameSettings.YAW_RIGHT, GameSettings.ROLL_LEFT, GameSettings.ROLL_RIGHT
+			};
+			for (int i = 0; i < bindings.Length; ++i) {
+				if (bindings [i].primary.code == key.code || bindings [i].secondary.code == key.code)
+					return key.code != KeyCode.None;
+			}
+			return false;
+		}
+
 		void OnDestroy()
         {
+			restoreConstructionKey ();
+
 			GameEvents.onVesselDestroy.Remove(onVesselDestroy);
 			/*GameEvents.onCrewKilled.Add((v) => {
            		fpCameraManager.resetCamera(null);
@@ -124,6 +185,8 @@ namespace FirstPerson
 		{
 			Vessel pVessel = FlightGlobals.ActiveVessel;
 			FlightCamera flightCam = FlightCamera.fetch;
+
+			updateConstructionKey ();
 
 			if (pVessel == null)
 				return;
