@@ -114,9 +114,16 @@ namespace FirstPerson
 		}
 		
 		private void enableRenderers(Transform transform, bool enable) {
-			Component[] renderers = transform.GetComponentsInChildren(typeof(Renderer));
+			const int LAYER_EVA = 17;
+			const int LAYER_IVA = 20;
+
+			// Also the hidden ones, since the helmet can be put on or taken off in first person.
+			Component[] renderers = transform.GetComponentsInChildren(typeof(Renderer), true);
 			for (int i = 0; i < renderers.Length; i++) {
 				Renderer renderer = (Renderer)renderers[i];
+				if (!renderer.gameObject.activeInHierarchy && renderer.gameObject.layer != (enable ? LAYER_IVA : LAYER_EVA))
+					continue;
+
 				if (renderer.name.Contains("headMesh") ||
 				    renderer.name.Contains("eyeball") ||
 				    renderer.name.Contains("upTeeth") ||
@@ -126,7 +133,7 @@ namespace FirstPerson
 				   ) {
 					renderer.enabled = enable;
 				}
-				else if (renderer.sharedMaterial.name.StartsWith("Deferred/DummyForwardShader"))
+				else if (renderer.sharedMaterial != null && renderer.sharedMaterial.name.StartsWith("Deferred/DummyForwardShader"))
 				{
 					// Deferred adds a dummy mesh here to force certain render passes to happen
 					// https://github.com/LGhassen/Deferred/blob/328104c6ef9f579594c7c9829a16cf91e65444d5/DeferredKSP/Utils/ForwardRenderingCompatibility.cs
@@ -134,8 +141,6 @@ namespace FirstPerson
 				}
 				else
 				{
-					const int LAYER_EVA = 17;
-					const int LAYER_IVA = 20;
 					renderer.gameObject.layer = enable ? LAYER_EVA : LAYER_IVA;
 				}
 			}
@@ -199,6 +204,20 @@ namespace FirstPerson
 			return true;
 		}
 		
+		// Opens or closes the window with the actions of the kerbal, which can't be clicked in first person.
+		public void toggleActionWindow() {
+			UIPartActionController controller = UIPartActionController.Instance;
+			if (controller == null || currentfpeva == null)
+				return;
+
+			if (controller.GetItem(currentfpeva.part, false) != null) {
+				controller.Deselect(false);
+				return;
+			}
+			CameraMouseLook.SetMouseLook(false); // The cursor is needed to click something
+			controller.SpawnPartActionWindow(currentfpeva.part);
+		}
+
 		public void update() {
 			if (isFirstPerson && fpgui != null) {
 				fpgui.yawAngle = (float)InternalCamera_currentRot.GetValue(InternalCamera.Instance);
