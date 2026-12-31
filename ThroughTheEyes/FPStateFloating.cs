@@ -70,6 +70,12 @@ namespace FirstPerson
 
 		}
 
+		//While holding a part in construction mode, these keys rotate the part instead.
+		static bool IsPressed(KeyBinding key)
+		{
+			return !EVAConstructionModeController.MovementRestricted && key.GetKey (false);
+		}
+
 		public void evtHook_PreOnFixedUpdate (KerbalEVA eva)
 		{
 			ReflectedMembers.Initialize ();
@@ -82,31 +88,31 @@ namespace FirstPerson
 				//************Rotation************
 				Quaternion manualRotation = Quaternion.identity;
 				Vector3 commandedManualRotation = Vector3.zero;
-				if (GameSettings.YAW_LEFT.GetKey (false)) {
+				if (IsPressed (GameSettings.YAW_LEFT)) {
 					manualRotation = manualRotation * Quaternion.AngleAxis ((float)(-(double)eva.turnRate * Mathf.Rad2Deg) * Time.deltaTime, eva.transform.up);
 					commandedManualRotation -= eva.transform.up;
 					//KSPLog.print ("YAW LEFT");
-				} else if (GameSettings.YAW_RIGHT.GetKey (false)) {
+				} else if (IsPressed (GameSettings.YAW_RIGHT)) {
 					manualRotation = manualRotation * Quaternion.AngleAxis ((float)((double)eva.turnRate * Mathf.Rad2Deg) * Time.deltaTime, eva.transform.up);
 					commandedManualRotation += eva.transform.up;
 					//KSPLog.print ("YAW RIGHT");
 				}
 
-				if (GameSettings.PITCH_UP.GetKey (false)) {
+				if (IsPressed (GameSettings.PITCH_UP)) {
 					manualRotation = manualRotation * Quaternion.AngleAxis ((float)(-(double)eva.turnRate * Mathf.Rad2Deg) * Time.deltaTime, eva.transform.right);
 					commandedManualRotation -= eva.transform.right;
 					//KSPLog.print ("PITCH UP");
-				} else if (GameSettings.PITCH_DOWN.GetKey (false)) {
+				} else if (IsPressed (GameSettings.PITCH_DOWN)) {
 					manualRotation = manualRotation * Quaternion.AngleAxis ((float)((double)eva.turnRate * Mathf.Rad2Deg) * Time.deltaTime, eva.transform.right);
 					commandedManualRotation += eva.transform.right;
 					//KSPLog.print ("PITCH DOWN");
 				}
 
-				if (GameSettings.ROLL_RIGHT.GetKey (false)) {
+				if (IsPressed (GameSettings.ROLL_RIGHT)) {
 					manualRotation = manualRotation * Quaternion.AngleAxis ((float)(-(double)eva.turnRate * Mathf.Rad2Deg) * Time.deltaTime, eva.transform.forward);
 					commandedManualRotation -= eva.transform.forward;
 					//KSPLog.print ("ROLL RIGHT");
-				} else if (GameSettings.ROLL_LEFT.GetKey (false)) {
+				} else if (IsPressed (GameSettings.ROLL_LEFT)) {
 					manualRotation = manualRotation * Quaternion.AngleAxis ((float)((double)eva.turnRate * Mathf.Rad2Deg) * Time.deltaTime, eva.transform.forward);
 					commandedManualRotation += eva.transform.forward;
 					//KSPLog.print ("ROLL LEFT");
@@ -173,31 +179,31 @@ namespace FirstPerson
 
 				//************Translation************
 				Vector3 manualTranslation = Vector3.zero;
-				if (GameSettings.TRANSLATE_LEFT.GetKey (false)) {
+				if (IsPressed (GameSettings.TRANSLATE_LEFT)) {
 					manualTranslation += Vector3.left;
 					//manualRotation = manualRotation * Quaternion.AngleAxis((float) (-(double) eva.turnRate * Mathf.Rad2Deg) * Time.deltaTime, eva.transform.up);
 					//KSPLog.print ("TRANSLATE LEFT");
-				} else if (GameSettings.TRANSLATE_RIGHT.GetKey (false)) {
+				} else if (IsPressed (GameSettings.TRANSLATE_RIGHT)) {
 					manualTranslation += Vector3.right;
 					//manualRotation = manualRotation * Quaternion.AngleAxis((float) ((double) eva.turnRate * Mathf.Rad2Deg) * Time.deltaTime, eva.transform.up);
 					//KSPLog.print ("TRANSLATE RIGHT");
 				}
 
-				if (GameSettings.TRANSLATE_UP.GetKey (false)) {
+				if (IsPressed (GameSettings.TRANSLATE_UP)) {
 					manualTranslation += Vector3.up;
 					//manualRotation = manualRotation * Quaternion.AngleAxis((float) (-(double) eva.turnRate * Mathf.Rad2Deg) * Time.deltaTime, eva.transform.right);
 					//KSPLog.print ("TRANSLATE UP");
-				} else if (GameSettings.TRANSLATE_DOWN.GetKey (false)) {
+				} else if (IsPressed (GameSettings.TRANSLATE_DOWN)) {
 					manualTranslation += Vector3.down;
 					//manualRotation = manualRotation * Quaternion.AngleAxis((float) ((double) eva.turnRate * Mathf.Rad2Deg) * Time.deltaTime, eva.transform.right);
 					//KSPLog.print ("TRANSLATE DOWN");
 				}
 
-				if (GameSettings.TRANSLATE_FWD.GetKey (false)) {
+				if (IsPressed (GameSettings.TRANSLATE_FWD)) {
 					manualTranslation += Vector3.forward;
 					//manualRotation = manualRotation * Quaternion.AngleAxis((float) (-(double) eva.turnRate * Mathf.Rad2Deg) * Time.deltaTime, eva.transform.forward);
 					//KSPLog.print ("TRANSLATE RIGHT");
-				} else if (GameSettings.TRANSLATE_BACK.GetKey (false)) {
+				} else if (IsPressed (GameSettings.TRANSLATE_BACK)) {
 					manualTranslation += Vector3.back;
 					//manualRotation = manualRotation * Quaternion.AngleAxis((float) ((double) eva.turnRate * Mathf.Rad2Deg) * Time.deltaTime, eva.transform.forward);
 					//KSPLog.print ("TRANSLATE LEFT");
