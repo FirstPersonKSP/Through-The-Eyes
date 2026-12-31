@@ -29,6 +29,8 @@ namespace FirstPerson
 		private static FieldInfo InternalCamera_currentRot = typeof(InternalCamera).GetField("currentRot", BindingFlags.Instance | BindingFlags.NonPublic);
 		private static FieldInfo InternalCamera_currentPitch = typeof(InternalCamera).GetField("currentPitch", BindingFlags.Instance | BindingFlags.NonPublic);
 
+		private float savedFoV = 0f; // 0 when not in first person
+
 		private FirstPersonCameraManager(){	}
 		
 		public static FirstPersonCameraManager initialize(bool showSightAngle = true) {
@@ -88,6 +90,11 @@ namespace FirstPerson
 		{
 			FlightCamera flightCam = FlightCamera.fetch;
 			InternalCamera internalCam = InternalCamera.Instance;
+
+			// Zooming in first person changes the field of view of the flight camera.
+			// This also runs when returning from the map, so don't overwrite the original value.
+			if (savedFoV <= 0f)
+				savedFoV = flightCam.FieldOfView;
 
 			enableRenderers(eva.transform, false);
 
@@ -163,6 +170,13 @@ namespace FirstPerson
 
 			flightCam.ActivateUpdate();
 			flightCam.transform.SetParent(flightCam.GetPivot());
+			if (savedFoV > 0f) {
+				flightCam.SetFoV(savedFoV);
+				// KSP stores this when opening the map, and applies it again when it returns to the flight camera.
+				if (CameraManager.Instance != null && CameraManager.Instance.existingFlightFoV > 0f)
+					CameraManager.Instance.existingFlightFoV = savedFoV;
+				savedFoV = 0f;
+			}
 
 			isFirstPerson = false;
 			
