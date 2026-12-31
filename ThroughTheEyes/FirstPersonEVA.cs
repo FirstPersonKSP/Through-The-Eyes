@@ -134,7 +134,9 @@ namespace FirstPerson
 				
 
 				//KSPLog.print (string.Format("{0} switched to, hooking vessel for general hooks.", pVessel.GetName()));
-				EVABoundFix.Hook (ThroughTheEyes.GetKerbalEVAFromVessel(pVessel));
+				KerbalEVA eva = ThroughTheEyes.GetKerbalEVAFromVessel(pVessel);
+				if (eva != null)
+					EVABoundFix.Hook (eva);
 			}
 
 			if (fpCameraManager.isFirstPerson && needCamReset) {
