@@ -201,7 +201,9 @@ namespace FirstPerson
 				st.Override_OnFixedUpdate = true;
 			}
 
+			//Entering while walking doesn't enter a new state, so forget the turn from the last time here.
 			walk_start_fwd = eva.transform.forward;
+			current_turn = 0f;
 			//directionkeypresscount = 0;
 			//h_integral = 0f;
 			//h_previouserror = 0f;
@@ -306,7 +308,10 @@ namespace FirstPerson
 
 			ReflectedMembers.eva_tgtUp.SetValue (eva, eva.fUp);
 
-			Vector3 target_fwd = Quaternion.AngleAxis (current_turn, eva.fUp) * walk_start_fwd;
+			//The kerbal can be tilted a little at the moment that walk_start_fwd is stored. It walks upright, so it could
+			//never reach a tilted target, and would keep turning left and right around it.
+			Vector3 start_fwd = Vector3.ProjectOnPlane(walk_start_fwd, eva.fUp).normalized;
+			Vector3 target_fwd = Quaternion.AngleAxis (current_turn, eva.fUp) * start_fwd;
 			ReflectedMembers.eva_tgtFwd.SetValue (eva, target_fwd);
 		}
 
