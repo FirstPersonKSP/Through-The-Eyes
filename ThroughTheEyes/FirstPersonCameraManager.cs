@@ -28,6 +28,10 @@ namespace FirstPerson
 
 		private static FieldInfo InternalCamera_currentRot = typeof(InternalCamera).GetField("currentRot", BindingFlags.Instance | BindingFlags.NonPublic);
 		private static FieldInfo InternalCamera_currentPitch = typeof(InternalCamera).GetField("currentPitch", BindingFlags.Instance | BindingFlags.NonPublic);
+		private static FieldInfo FlightCamera_FoRlerp = typeof(FlightCamera).GetField("FoRlerp", BindingFlags.Instance | BindingFlags.NonPublic);
+		private static MethodInfo FlightCamera_GetChaseFoR = typeof(FlightCamera).GetMethod("GetChaseFoR", BindingFlags.Instance | BindingFlags.NonPublic);
+
+		private float savedFoV = 0f; // 0 when not in first person
 
 		private FirstPersonCameraManager(){	}
 		
@@ -88,6 +92,11 @@ namespace FirstPerson
 		{
 			FlightCamera flightCam = FlightCamera.fetch;
 			InternalCamera internalCam = InternalCamera.Instance;
+
+			// Zooming in first person changes the field of view of the flight camera.
+			// This also runs when returning from the map, so don't overwrite the original value.
+			if (savedFoV <= 0f)
+				savedFoV = flightCam.FieldOfView;
 
 			enableRenderers(eva.transform, false);
 
@@ -163,6 +172,23 @@ namespace FirstPerson
 
 			flightCam.ActivateUpdate();
 			flightCam.transform.SetParent(flightCam.GetPivot());
+			if (savedFoV > 0f) {
+				flightCam.SetFoV(savedFoV);
+				// KSP stores this when opening the map, and applies it again when it returns to the flight camera.
+				if (CameraManager.Instance != null && CameraManager.Instance.existingFlightFoV > 0f)
+					CameraManager.Instance.existingFlightFoV = savedFoV;
+				savedFoV = 0f;
+			}
+
+			// Put the camera back behind the kerbal at once, instead of letting it move there from inside the head.
+			// While KSP is still blending to another camera mode it derives the distance and heading from the position
+			// of the camera, which would leave it inside the kerbal, so finish that as well.
+			flightCam.SetDistanceImmediate(flightCam.Distance);
+			flightCam.transform.localRotation = Quaternion.identity;
+			if (FlightCamera_FoRlerp != null)
+				FlightCamera_FoRlerp.SetValue(flightCam, 1f);
+			if (currentfpeva != null && pVessel != null && currentfpeva.vessel == pVessel)
+				turnCameraBehind(flightCam, currentfpeva);
 
 			isFirstPerson = false;
 			
@@ -191,6 +217,23 @@ namespace FirstPerson
 			}
 
 			KeyDisabler.instance.restoreAllKeys (KeyDisabler.eDisableLockSource.FirstPersonEVA);
+		}
+
+		// Turns the camera to look in the direction of the kerbal, but keeps its height. Walking follows the direction
+		// of the camera, so otherwise the kerbal would turn back to where the camera was before entering first person.
+		private void turnCameraBehind(FlightCamera flightCam, KerbalEVA eva) {
+			// The one that the camera has stored wasn't updated in first person.
+			Quaternion frame = flightCam.mode == FlightCamera.Modes.CHASE && FlightCamera_GetChaseFoR != null
+				? (Quaternion)FlightCamera_GetChaseFoR.Invoke(flightCam, new object[] { eva.vessel })
+				: flightCam.GetCameraFoR(flightCam.FoRMode);
+
+			Vector3 forward = Quaternion.Inverse(frame) * eva.transform.forward;
+			if (forward.x * forward.x + forward.z * forward.z < 0.01f)
+				return; // Facing straight up or down, such as while floating
+
+			flightCam.camHdg = Mathf.Atan2(forward.x, forward.z);
+			flightCam.GetPivot().rotation = frame * Quaternion.AngleAxis(flightCam.camHdg * Mathf.Rad2Deg, Vector3.up)
+				* Quaternion.AngleAxis(flightCam.camPitch * Mathf.Rad2Deg, Vector3.right);
 		}
 
 		public bool isCameraProperlyPositioned(FlightCamera flightCam) {
