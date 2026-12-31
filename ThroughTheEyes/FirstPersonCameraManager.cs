@@ -199,6 +199,20 @@ namespace FirstPerson
 			return true;
 		}
 		
+		// Opens or closes the window with the actions of the kerbal, which can't be clicked in first person.
+		public void toggleActionWindow() {
+			UIPartActionController controller = UIPartActionController.Instance;
+			if (controller == null || currentfpeva == null)
+				return;
+
+			if (controller.GetItem(currentfpeva.part, false) != null) {
+				controller.Deselect(false);
+				return;
+			}
+			CameraMouseLook.SetMouseLook(false); // The cursor is needed to click something
+			controller.SpawnPartActionWindow(currentfpeva.part);
+		}
+
 		public void update() {
 			if (isFirstPerson && fpgui != null) {
 				fpgui.yawAngle = (float)InternalCamera_currentRot.GetValue(InternalCamera.Instance);

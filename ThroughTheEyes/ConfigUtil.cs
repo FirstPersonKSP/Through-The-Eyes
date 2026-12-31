@@ -53,6 +53,12 @@ namespace FirstPerson
                 SaveConfigFile();
                 Debug.Log("No recoverKey value found. Making one");
 			}
+            if (!cfg.HasValue("actionsKey"))
+            {
+                cfg.AddValue("actionsKey", defaultActionsKey.ToString());
+                SaveConfigFile();
+                Debug.Log("No actionsKey value found. Adding one");
+            }
             if (!cfg.HasValue("reviewDataKey"))
             {
                 cfg.AddValue("reviewDataKey", "Backslash");
@@ -81,6 +87,22 @@ namespace FirstPerson
 
 			}
 		}
+
+        const KeyCode defaultActionsKey = KeyCode.Y;
+
+        // Opens the window with the actions of the kerbal in first person.
+        public static KeyCode ActionsKey()
+        {
+            checkConfig();
+
+            KeyCode key;
+            if (!Enum.TryParse(cfg.GetValue("actionsKey"), out key))
+            {
+                Debug.Log("Could not read actionsKey. Using " + defaultActionsKey);
+                return defaultActionsKey;
+            }
+            return key;
+        }
 
         public static KeyCode EVAKey(KeyCode key)
         {

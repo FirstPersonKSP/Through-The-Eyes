@@ -22,6 +22,7 @@ namespace FirstPerson
     	
 		bool forceEVA;
 		KeyCode toggleFirstPersonKey;
+		KeyCode actionsKey;
 		KeyBinding resetivacamerabinding;
 		Vessel lastHookedVessel = null;
 
@@ -83,6 +84,7 @@ namespace FirstPerson
 
 			forceEVA = ConfigUtil.ForceEVA();
 			toggleFirstPersonKey = ConfigUtil.ToggleFirstPersonKey(KeyDisabler.instance.GetSavedKeyCodes(KeyDisabler.eKeyCommand.CAMERA_MODE)[0]);
+			actionsKey = ConfigUtil.ActionsKey();
 
 			stopTouchingCamera = false;
 			
@@ -158,6 +160,10 @@ namespace FirstPerson
 							fpCameraManager.resetCamera(pVessel);
 						}
 					}
+				}
+
+				if (fpCameraManager.isFirstPerson && Input.GetKeyDown(actionsKey) && !FlightDriver.Pause && !ThroughTheEyes.CheckControlLocks()) {
+					fpCameraManager.toggleActionWindow();
 				}
 
 				fpCameraManager.update();
