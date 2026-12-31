@@ -17,6 +17,7 @@ namespace FirstPerson
 		private bool showSightAngle;
 		private const float MAX_LATITUDE = 45.0F; // Don't allow further motion than these (degrees)
 		private const float MAX_AZIMUTH = 60.0F;
+		private const float MAX_PITCH_DOWN = 45.0F; // The angle of the bottom of the visor, below that there's only the inside of the helmet
 		private FPGUI fpgui;
 
 		// The bones in the centre of the eyeballs, which all stock kerbals have
@@ -119,7 +120,7 @@ namespace FirstPerson
 			internalCam.SetTransform(eyeTransform, true);
 			internalCam.EnableCamera();
 			internalCam.maxRot = MAX_LATITUDE;
-			internalCam.maxPitch = MAX_AZIMUTH;
+			internalCam.maxPitch = MAX_PITCH_DOWN;
 			internalCam.minPitch = -MAX_AZIMUTH;
 			internalCam.minZoom = 1.0f;
 			internalCam.enabled = false;
