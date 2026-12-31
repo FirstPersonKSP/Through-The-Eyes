@@ -19,8 +19,15 @@ namespace FirstPerson
 		private const float MAX_AZIMUTH = 60.0F;
 		private FPGUI fpgui;
 
-		private Vector3 eyeOffset = Vector3.forward * -0.1F; // move the eye slightly backwards so that we don't have as many near-plane issues
-		private Vector3 headLocation = Vector3.up * .31f; // Where the centre of the head is
+		// The bones in the centre of the eyeballs, which all stock kerbals have
+		private const string LEFT_EYE_BONE = "jntDrv_l_eye01";
+		private const string RIGHT_EYE_BONE = "jntDrv_r_eye01";
+		private Vector3 defaultEyePosition = new Vector3(0f, .31f, .06f); // Only used when a kerbal doesn't have those bones
+
+		private float headSmoothing; // Dampens the movement of the head, 0 follows it exactly
+		private Transform eyeTransform;
+		private Transform leftEye;
+		private Transform rightEye;
 
 		public delegate void delEvtEVA(KerbalEVA eva);
 		public event delEvtEVA OnEnterFirstPerson;
@@ -34,6 +41,7 @@ namespace FirstPerson
 		public static FirstPersonCameraManager initialize(bool showSightAngle = true) {
 			FirstPersonCameraManager instance = new FirstPersonCameraManager();
 			instance.showSightAngle = showSightAngle;
+			instance.headSmoothing = ConfigUtil.HeadSmoothing();
 
 			return instance;
 		}
@@ -77,7 +85,6 @@ namespace FirstPerson
 			if (result != null) return result;
 
 			result = new GameObject("eyeTransform").transform;
-			result.localPosition = getFPCameraPosition(eva);
 			result.localRotation = Quaternion.identity;
 			result.SetParent(eva.transform, false);
 
@@ -91,7 +98,10 @@ namespace FirstPerson
 
 			enableRenderers(eva.transform, false);
 
-			Transform eyeTransform = GetOrCreateEyeTransform(eva);
+			leftEye = Part.FindHeirarchyTransform(eva.transform, LEFT_EYE_BONE);
+			rightEye = Part.FindHeirarchyTransform(eva.transform, RIGHT_EYE_BONE);
+			eyeTransform = GetOrCreateEyeTransform(eva);
+			eyeTransform.localPosition = getFPCameraPosition(eva);
 
 			flightCam.EnableCamera();
 			flightCam.DeactivateUpdate();
@@ -238,22 +248,26 @@ namespace FirstPerson
 			}
 		}
 		
+		// Animations move the head after Update, so this has to run in LateUpdate.
+		public void lateUpdate() {
+			if (!isFirstPerson || currentfpeva == null || eyeTransform == null)
+				return;
+
+			Vector3 target = getFPCameraPosition(currentfpeva);
+			float fraction = headSmoothing > 0f ? 1f - Mathf.Exp(-headSmoothing * Time.deltaTime) : 1f;
+			eyeTransform.localPosition = Vector3.Lerp(eyeTransform.localPosition, target, fraction);
+		}
+
 		public void viewToNeutral() {
 			InternalCamera.Instance.ManualReset(true);
 		}
-		
+
+		// The position of the eyes relative to the kerbal, following the animations of the head.
 		private Vector3 getFPCameraPosition(KerbalEVA eva) {
-			Vector3 ret = headLocation + eyeOffset;
-			if ((eva != null) && (eva.part != null)) {
-				List<ProtoCrewMember> c = eva.part.protoModuleCrew;
-				if (c != null && c.Count > 0) {
-					if (c [0].gender == ProtoCrewMember.Gender.Female) {
-						ret += new Vector3 (0, GameSettings.FEMALE_EYE_OFFSET_Y, 0);
-						//Female
-					}
-				}
-			}
-			return ret;
+			if (leftEye == null || rightEye == null)
+				return defaultEyePosition;
+
+			return eva.transform.InverseTransformPoint((leftEye.position + rightEye.position) * 0.5f);
 		}
 	}
 }
