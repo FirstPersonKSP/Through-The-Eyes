@@ -34,6 +34,7 @@ namespace FirstPerson
 		// when something is that close. The far plane has to stay the same, since Scatterer and EVE need it.
 		private const float NEAR_CLIP = 0.1f;
 		private const float NEAR_CLIP_MARGIN = 0.03f;
+		private const float MAX_TREMBLE = 5f; // Degrees. Walking and running tilt the kerbal by less than 3.
 		private float savedNearClip = 0f; // The value of KSP, 0 when not in first person
 		private Collider[] nearColliders = new Collider[64];
 
@@ -270,7 +271,30 @@ namespace FirstPerson
 			float fraction = headSmoothing > 0f ? 1f - Mathf.Exp(-headSmoothing * Time.deltaTime) : 1f;
 			eyeTransform.localPosition = Vector3.Lerp(eyeTransform.localPosition, target, fraction);
 
+			steadyFlightCamera();
 			updateNearClip();
+		}
+
+		// The contact with the ground tilts the kerbal a little and KSP puts it upright again, many times per second.
+		// That's too small to see from outside, but it makes the whole view tremble in first person after stopping.
+		// The internal camera has to keep following the kerbal, or the helmet would tremble instead.
+		private void steadyFlightCamera() {
+			Vessel vessel = currentfpeva.vessel;
+			if (vessel == null || !vessel.isEVA || !vessel.Landed || currentfpeva.fUp == Vector3.zero)
+				return;
+
+			// Fade out for larger angles, since those are real movements.
+			// Quaternion.FromToRotation can't be used here, since it ignores angles below 0.08 degrees.
+			Vector3 up = currentfpeva.transform.up;
+			Vector3 axis = Vector3.Cross(up, currentfpeva.fUp);
+			float angle = Mathf.Atan2(axis.magnitude, Vector3.Dot(up, currentfpeva.fUp)) * Mathf.Rad2Deg;
+			angle *= Mathf.InverseLerp(MAX_TREMBLE * 2f, MAX_TREMBLE, angle);
+			if (angle <= 0f)
+				return;
+
+			// update() sets the rotation again every frame, so this doesn't add up.
+			Transform cam = FlightCamera.fetch.transform;
+			cam.rotation = Quaternion.AngleAxis(angle, axis) * cam.rotation;
 		}
 
 		private void updateNearClip() {
