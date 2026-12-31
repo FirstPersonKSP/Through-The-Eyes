@@ -29,6 +29,14 @@ namespace FirstPerson
 		private Transform leftEye;
 		private Transform rightEye;
 
+		// KSP doesn't draw anything closer than 0.21 to the flight camera, but the eyes can get closer to a part than that.
+		// This is the distance that KSP itself uses in IVA. It makes the shadows on the terrain flicker, so it's only used
+		// when something is that close. The far plane has to stay the same, since Scatterer and EVE need it.
+		private const float NEAR_CLIP = 0.1f;
+		private const float NEAR_CLIP_MARGIN = 0.03f;
+		private float savedNearClip = 0f; // The value of KSP, 0 when not in first person
+		private Collider[] nearColliders = new Collider[64];
+
 		public delegate void delEvtEVA(KerbalEVA eva);
 		public event delEvtEVA OnEnterFirstPerson;
 		public event delEvtEVA OnExitFirstPerson;
@@ -171,6 +179,11 @@ namespace FirstPerson
 			internalCam.minZoom = 2.0f;
 			internalCam.enabled = true;
 
+			if (savedNearClip > 0f) {
+				flightCam.mainCamera.nearClipPlane = savedNearClip;
+				savedNearClip = 0f;
+			}
+
 			flightCam.ActivateUpdate();
 			flightCam.transform.SetParent(flightCam.GetPivot());
 
@@ -256,6 +269,37 @@ namespace FirstPerson
 			Vector3 target = getFPCameraPosition(currentfpeva);
 			float fraction = headSmoothing > 0f ? 1f - Mathf.Exp(-headSmoothing * Time.deltaTime) : 1f;
 			eyeTransform.localPosition = Vector3.Lerp(eyeTransform.localPosition, target, fraction);
+
+			updateNearClip();
+		}
+
+		private void updateNearClip() {
+			// KSP sets this back whenever the camera mode changes, such as when leaving the map.
+			Camera cam = FlightCamera.fetch.mainCamera;
+			if (cam.nearClipPlane > NEAR_CLIP)
+				savedNearClip = cam.nearClipPlane;
+			if (savedNearClip <= 0f)
+				return;
+
+			// The corners of the near plane are the furthest away from the camera.
+			float tan = Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad);
+			float distance = savedNearClip * Mathf.Sqrt(1f + tan * tan * (1f + cam.aspect * cam.aspect)) + NEAR_CLIP_MARGIN;
+			if (cam.nearClipPlane <= NEAR_CLIP)
+				distance += NEAR_CLIP_MARGIN; // Don't switch back and forth at the edge
+
+			cam.nearClipPlane = isSomethingWithin(distance) ? NEAR_CLIP : savedNearClip;
+		}
+
+		// Whether a part, building, another kerbal or the terrain is within this distance of the eyes.
+		private bool isSomethingWithin(float distance) {
+			const int LAYERS = 1 << 15 | 1 << 17 | 1 << 19; // Scenery, EVA and physical objects
+			int count = Physics.OverlapSphereNonAlloc(eyeTransform.position, distance, nearColliders,
+				LayerUtil.DefaultEquivalent | LAYERS, QueryTriggerInteraction.Ignore);
+			for (int i = 0; i < count; i++) {
+				if (!nearColliders[i].transform.IsChildOf(currentfpeva.transform))
+					return true;
+			}
+			return false;
 		}
 
 		public void viewToNeutral() {
